@@ -1,6 +1,6 @@
 {
   "installCommand": "echo skip",
-  "buildCommand": "mkdir -p dist/assets && cp index.html dist/ && cp parts/index-Cy9DBWpt.js parts/index-bOqkq17r.css dist/assets/ && cat parts/fold.* > dist/assets/fold-pdf-Cj9jISq8.js",
+  "buildCommand": "mkdir -p dist/assets && cp index.html dist/ && cp parts/index-bOqkq17r.css dist/assets/ && cat parts/idx.* > dist/assets/index-Cy9DBWpt.js",
   "outputDirectory": "dist",
   "framework": null
 }
