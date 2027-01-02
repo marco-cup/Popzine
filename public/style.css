@@ -85,3 +85,8 @@ button, select, input { font: inherit; color: inherit; }
   .rail { flex-direction: row; position: static; }
   .col-side { position: static; }
 }
+
+.book3d { min-height: 160px; background: #f7f7f4; border-radius: 8px; overflow: hidden; }
+.book3d canvas { display: block; width: 100%; }
+.book-nav { display: flex; align-items: center; gap: 10px; }
+.book-nav span { flex: 1; text-align: center; font-size: 13px; color: var(--muted); }
