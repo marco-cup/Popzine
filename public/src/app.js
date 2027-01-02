@@ -12,6 +12,8 @@ const project = {
   guides: true,
 };
 const model = () => MODELS[project.modelId];
+let book = null; // anteprima 3D (three.js), solo nella fase Crea
+let bookTimer = 0;
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -89,6 +91,7 @@ function route() {
   if (!project.modelId && hash && hash !== '') { location.hash = '#/'; return; }
   const view = hash || 'home';
   const main = $('#app');
+  if (book) { book.dispose(); book = null; }
   if (view === 'crea') main.innerHTML = creaView();
   else if (view === 'stampa') main.innerHTML = stampaView();
   else if (view === 'piega') main.innerHTML = piegaView();
@@ -172,6 +175,15 @@ function creaView() {
     </main>
     <aside class="col-side">
       <section class="panel" id="editor" aria-labelledby="h-edit"></section>
+      <section class="panel" aria-labelledby="h-3d">
+        <h2 id="h-3d">Anteprima 3D</h2>
+        <div id="book3d" class="book3d"><p class="muted">Carico l'anteprima 3D…</p></div>
+        <div class="book-nav">
+          <button type="button" class="tool" id="bprev" aria-label="Pagina precedente">←</button>
+          <span id="blabel" aria-live="polite">Copertina</span>
+          <button type="button" class="tool" id="bnext" aria-label="Pagina successiva">→</button>
+        </div>
+      </section>
       <section class="panel" aria-labelledby="h-sheet">
         <h2 id="h-sheet">Foglio di stampa</h2>
         <div class="sheets" id="sheets"></div>
@@ -299,7 +311,7 @@ function drawEditor() {
   const key = project.selected;
   const { w, h } = boxMm(key);
   const panelW = Math.min(canvas.parentElement.clientWidth - 2, 380);
-  const cssW = Math.max(120, Math.min(panelW, (h > w ? 420 * (w / h) : panelW)));
+  const cssW = Math.max(120, Math.min(panelW, (300 * w) / h));
   const ctx = sizeCanvas(canvas, cssW, (cssW * h) / w);
   drawContent(ctx, project.contents[key], canvas.width, canvas.height);
 }
@@ -325,6 +337,77 @@ function drawSheets(big) {
   }
 }
 
+// Una pagina come canvas, in orientamento di lettura; le doppie pagine unite si dividono a metà.
+function pageCanvases() {
+  const m = model();
+  const { cw, ch } = sheetDims(m, project.sheet);
+  const W = 320, H = Math.round((W * ch) / cw);
+  const cache = new Map();
+  return m.sequence.map((slot) => {
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const sp = m.spreads.find((x) => (x.a === slot || x.b === slot) && project.merged.has(spreadKey(x.a, x.b)));
+    if (sp) {
+      const key = spreadKey(sp.a, sp.b);
+      if (!cache.has(key)) {
+        const big = document.createElement('canvas');
+        big.width = 2 * W; big.height = H;
+        drawContent(big.getContext('2d'), project.contents[key], big.width, big.height);
+        cache.set(key, big);
+      }
+      ctx.drawImage(cache.get(key), sp.a === slot ? 0 : W, 0, W, H, 0, 0, W, H);
+    } else {
+      drawContent(ctx, project.contents[String(slot)], W, H);
+    }
+    const content = sp ? project.contents[spreadKey(sp.a, sp.b)] : project.contents[String(slot)];
+    if (!(content && content.img)) {
+      ctx.fillStyle = '#c9c9c5';
+      ctx.textAlign = 'center';
+      ctx.font = '600 64px system-ui, sans-serif';
+      ctx.fillText(typeof slot === 'number' ? String(slot) : (slot === 'copertina' ? 'Copertina' : 'Retro').slice(0, 9), W / 2, H / 2 + 20);
+    }
+    return c;
+  });
+}
+
+function bookLabel() {
+  const m = model();
+  if (!book || book.open === 0) return 'Copertina';
+  if (book.open === book.count) return 'Retro';
+  const s = m.sequence;
+  return `Pagine ${s[2 * book.open - 1]}–${s[2 * book.open]}`;
+}
+
+async function initBook() {
+  const box = $('#book3d');
+  if (!box) return;
+  const { cw, ch } = sheetDims(model(), project.sheet);
+  try {
+    const { createBook } = await import('./book3d.js');
+    const b = await createBook(box, cw / ch);
+    if (!$('#book3d') || $('#book3d') !== box) { b.dispose(); return; } // la vista è cambiata nel frattempo
+    box.querySelector('p')?.remove();
+    book = b;
+    book.setPages(pageCanvases());
+    const nav = (d) => { book.go(d); $('#blabel').textContent = bookLabel(); };
+    $('#bprev').addEventListener('click', () => nav(-1));
+    $('#bnext').addEventListener('click', () => nav(1));
+    box.tabIndex = 0;
+    box.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') nav(-1); if (e.key === 'ArrowRight') nav(1); });
+  } catch (err) {
+    console.error(err);
+    box.innerHTML = '<p class="muted">L\'anteprima 3D non è disponibile su questo browser o senza connessione. Il foglio di stampa qui sotto resta valido.</p>';
+    $('.book-nav')?.remove();
+  }
+}
+
+function scheduleBook() {
+  if (!book) return;
+  clearTimeout(bookTimer);
+  bookTimer = setTimeout(() => { if (book) book.setPages(pageCanvases()); }, 250);
+}
+
 let frame = 0;
 function refresh() {
   cancelAnimationFrame(frame);
@@ -341,6 +424,7 @@ function refresh() {
     $$('.tile').forEach((t) => t.setAttribute('aria-pressed', String(t.dataset.key === project.selected)));
     drawEditor();
     drawSheets(location.hash.includes('stampa'));
+    scheduleBook();
   });
 }
 
@@ -403,6 +487,7 @@ function bind(view) {
     $('#multi').addEventListener('change', (e) => { fillEmpty([...e.target.files]).then(renderEditorPanel); e.target.value = ''; });
     if (!project.selected) project.selected = editorKeys()[0];
     renderEditorPanel();
+    initBook();
   }
 
   if (view === 'stampa') {
