@@ -30,6 +30,8 @@ const A = {
   back: [],
   cuts: [{ x1: 1, y1: 1, x2: 3, y2: 1 }],
   labels: { 1: 'Copertina', 8: 'Retro' },
+  // Pagine in ordine di lettura, dalla copertina al retro (per il libro 3D).
+  sequence: [1, 2, 3, 4, 5, 6, 7, 8],
   // Righe dell'editor, in ordine di lettura: a = pagina di sinistra, b = di destra.
   spreads: [
     { a: 8, b: 1, title: 'Retro e copertina', mergeable: true },
@@ -78,6 +80,7 @@ const B = {
     { x1: 0, y1: 3, x2: 3, y2: 3 },
   ],
   labels: { copertina: 'Copertina', retro: 'Retro', 1: 'dietro: copertina', 16: 'dietro: retro' },
+  sequence: ['copertina', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 'retro'],
   spreads: [
     { a: 'copertina', b: 'retro', title: 'Copertine (retro del foglio)', mergeable: false },
     { a: 1, b: 2, mergeable: true }, { a: 3, b: 4, mergeable: true },
